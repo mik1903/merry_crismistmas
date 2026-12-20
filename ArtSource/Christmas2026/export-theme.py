@@ -3,6 +3,7 @@
 from pathlib import Path
 from random import Random
 import subprocess
+import re
 import sys
 
 HERE=Path(__file__).resolve().parent
@@ -81,6 +82,97 @@ def present():
             path('M151 84C72 93 57 43 83 31c28-14 53 20 68 53Zm1 0c13-39 54-62 73-42 23 25-17 46-73 42Z',GOLD,INK,7)+
             oval(152,84,17,12,'#ffe0a0',INK,5)+gleam(62,220,10,'#ffd6a0')+gleam(195,245,11,'#ffd6a0'))
 
+def label_placard(x,y,w,label):
+    return roundrect(x,y,w,54,10,DARK,INK,5)+roundrect(x+8,y+8,w-16,38,5,'none','#ad8159',2)+text(x+w/2,y+36,label,22,GOLD,700,spacing=2.6)
+
+def wreath(x,y,r):
+    b=oval(x,y,r,r,PINE,INK,3)+oval(x,y,r*.57,r*.59,'#a57559')
+    for dx,dy in [(0,-.73),(.72,-.14),(-.69,-.30),(.43,.53),(-.42,.55)]:
+        b+=oval(x+dx*r,y+dy*r,r*.11,r*.14,GOLD)
+    b+=path(f'M{x} {y+r*.62}q{-r*.7} {-r*.45} {-r*.63} {r*.18}q{r*.26} {r*.13} {r*.63} {-r*.18}q{r*.62} {r*.52} {r*.68} 0q{-r*.23} {-r*.34} {-r*.68} 0Z',RED)
+    return b
+
+def lantern(x,y,sc=1):
+    return f'<g transform="translate({x} {y}) scale({sc})">'+(
+        path('M-24 0q0-22 24-22t24 22','none','#a87956',5)+
+        path('M-29 3l29-14L29 3 22 10h-44z',INK)+
+        roundrect(-22,10,44,54,7,GOLD,INK,5)+
+        path('M0 11v53m-25 0h50','none',INK,4)+
+        roundrect(-26,64,52,9,3,'#855d4b',INK,3))+'</g>'
+
+def shelf(x,y,label,colors):
+    b=roundrect(x,y,158,142,11,INK)+roundrect(x+7,y+7,144,126,7,'#f6cc85')
+    b+=roundrect(x+16,y+70,126,45,5,'#ac7454')
+    for idx,c in enumerate(colors):
+        fx=x+28+idx*40
+        b+=roundrect(fx,y+55,24,31,5,c,INK,2)+path(f'M{fx+12} {y+56}v29','none','#eaca83',3)
+    b+=path(f'M{x+79} {y+8}v47 M{x+6} {y+57}h146','none','#77513f',5)
+    return b
+
+def village_house(style):
+    # Decorative variation on the same measured 909×844 roof and chimney footprint.
+    base,roof={
+        'bakery':('#dab086','#9d3a4b'),
+        'post':('#a3bcb4','#344f69'),
+        'clock':('#d6b58c','#506149'),
+        'candy':('#d99b8a','#9d4460')
+    }[style]
+    b=house(base,roof,670,385)
+    if style=='bakery':
+        b+=label_placard(300,427,285,'PINE BAKERY')
+        b+=shelf(174,562,'bakes',['#ae6249','#874841','#f2d5a0'])
+        b+=shelf(594,562,'bread',['#97463e','#d49a5c','#754c41'])
+        for x in (158,577):
+            b+=roundrect(x,517,186,55,11,SNOW,INK,4)
+            for j in range(4): b+=roundrect(x+12+j*44,519,23,53,4,RED)
+            for j in range(6): b+=oval(x+17+j*30,566,14,6,RED if j%2 else SNOW)
+        b+=lantern(361,602,.43)+lantern(544,602,.43)
+    elif style=='post':
+        b+=label_placard(276,426,350,'NORTH POLE POST')
+        b+=wreath(448,294,53)
+        b+=roundrect(592,595,100,79,16,RED,INK,6)+path('M600 613l42 24 41-24','none',GOLD,5)
+        b+=roundrect(630,675,23,85,6,'#795545',INK,4)
+        for x in (226,568,740): b+=path(f'M{x} 485v37','none','#617f79',4)
+        b+=lantern(345,600,.55)+lantern(549,600,.55)
+    elif style=='clock':
+        b+=label_placard(288,425,324,'CLOCKMAKER')
+        b+=oval(448,293,63,67,INK)+oval(448,293,50,54,SNOW)
+        for x,y in [(448,255),(485,293),(448,332),(411,293)]: b+=oval(x,y,3,3,'#8a5748')
+        b+=path('M448 271v23l21 15','none',INK,6)+oval(448,293,4,4,GOLD)
+        for x in (166,727):b+=path(f'M{x} 423v333','none','#8f624c',17)
+        b+=path('M167 490H732m-558 8l70 47m485-49-71 50','none','#8f624c',13)
+        b+=lantern(354,573,.55)+lantern(541,573,.55)
+    else:
+        b+=label_placard(270,428,360,'PEPPERMINT HOUSE')
+        for x in [169,721]:
+            b+=roundrect(x,508,24,226,9,SNOW,INK,4)
+            for y in range(522,730,34):b+=path(f'M{x+3} {y}l18-10v13l-18 10Z',RED)
+        for x in (235,610):
+            b+=oval(x+29,623,30,32,GOLD,INK,4)
+            b+=path(f'M{x+29} 598q23 10 13 25t-24 13 M{x+5} 625q15-19 25-5t5 25','none',RED,5)
+        b+=wreath(447,295,55)+lantern(356,597,.5)+lantern(544,597,.5)
+    return b
+
+def sleigh_silhouette():
+    inner = re.sub(r'^.*?<svg[^>]*>|</svg>\s*$', '', (HERE/'santa-sleigh.svg').read_text(), flags=re.S)
+    return '<g transform="translate(318 243) scale(-.265 .265)">'+inner+'</g>'
+
+def menu_details():
+    b=''
+    for x,y,z in [(112,493,.20),(978,491,.21),(1181,434,.24)]:
+        b+=f'<g transform="translate({x} {y}) scale({z})">'+pine(False)+'</g>'
+    b+='<g transform="translate(919 466) scale(.225)">'+village_house('post')+'</g>'
+    b+='<g transform="translate(1161 502) scale(.20)">'+village_house('bakery')+'</g>'
+    b+=sleigh_silhouette()
+    b+=path('M0 34q115 55 262 15M1020 49q119 37 260-17','none','#47635d',2)
+    for x,y,c in [(28,47,GOLD),(60,59,'#d88175'),(92,64,'#d5d8ab'),(121,68,GOLD),(152,68,'#b86d73'),(183,64,GOLD),(216,58,'#c7d5ad'),
+                  (1043,57,GOLD),(1073,64,'#b86d73'),(1105,67,GOLD),(1136,64,'#d5d8ab'),(1168,57,'#d88175'),(1200,48,GOLD),(1234,39,'#d5d8ab')]:
+        b+=roundrect(x-2,y-2,4,7,1,'#646b51')+oval(x,y+8,4,6,c)
+    b+=lantern(117,543,.68)+lantern(891,593,.68)+lantern(1172,648,.65)
+    for x,y in [(288,651),(345,681),(805,653),(872,623),(1006,681),(1120,692)]:
+        b+=path(f'M{x-12} {y}q12-4 27 0m-20 6q6-3 14 0','none','#6b908d',1.7)
+    return b
+
 def skyline(mode):
     s=roundrect(0,0,1280,720,0,DARK)
     s+=path('M0 480Q199 396 433 452t440-2t407-32v302H0z','#1b333c')
@@ -101,6 +193,7 @@ def skyline(mode):
     s+=path('M0 672q169-22 293 3t288 4t281 3t418-33v71H0Z','#9dbab6')
     s+=path('M0 691q114-17 251 7t314 1t306-3t409-17v41H0Z','#d0dfd3')
     if mode=='menu':
+        s+=menu_details()
         s+= '<g transform="translate(-68 449) scale(.34)">'+house('#b88565',RED,669,361)+'</g>'
         s+= '<g transform="translate(1069 474) scale(.27)">'+pine()+'</g>'
         s+= '<g transform="translate(913 593) scale(.23)">'+present()+'</g>'
@@ -132,6 +225,8 @@ def cloud(storm=False):
 art['house3.png']=((900,840),(979,910),house('#d7a178','#30594e',701,219))
 art['house4.png']=((900,840),(909,844),house('#cea07e',RED,670,384))
 art['Gift.png']=((311,333),(311,333),present())
+for style in ('bakery','post','clock','candy'):
+    art['NorthStarHouse'+style.title()+'.png']=((900,840),(909,844),village_house(style))
 art['NorthStarPine.png']=((560,768),(564,768),pine())
 art['NorthStarSky.png']=((1280,720),(1280,720),skyline('game'))
 art['NorthStarLevelSelect.png']=((1280,720),(1280,720),skyline('select'))

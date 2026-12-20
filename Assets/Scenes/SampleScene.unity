@@ -3669,6 +3669,10 @@ MonoBehaviour:
   housePrefabs:
   - {fileID: 1770101308533353043, guid: df9f95574d02b4d6782fd190bbeb8079, type: 3}
   - {fileID: 1770101308533353043, guid: 4f738c8b723a04a3393990023ec3a1bb, type: 3}
+  - {fileID: 1770101308533353043, guid: 0226bbac6e98420f989afa36d3c82572, type: 3}
+  - {fileID: 1770101308533353043, guid: 46ac1b7ce3d34d2c808e188eaf33d2da, type: 3}
+  - {fileID: 1770101308533353043, guid: 84b7fba3f69e40e9af5db3842bc6b414, type: 3}
+  - {fileID: 1770101308533353043, guid: 87b30f45ecc14395808d9ecd39d752e3, type: 3}
   treePrefabs:
   - {fileID: 1310275516406053062, guid: dab299c43dc3460581e01a43e520e6a4, type: 3}
   cloudPrefabs:
