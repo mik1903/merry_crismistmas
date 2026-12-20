@@ -19,7 +19,7 @@ MonoBehaviour:
   isLocked: 0
   price: 0
   isFree: 1
-  playSprite: {fileID: -40329785, guid: 42401b7dfe248496f9e3f60a5aa88143, type: 3}
+  playSprite: {fileID: 21300000, guid: 4c1f9e79520e546a78733e06e5330e15, type: 3}
   buySprite: {fileID: -2025276889, guid: 42401b7dfe248496f9e3f60a5aa88143, type: 3}
   difficultyMultiplier: 1
   speedMultiplier: 1
