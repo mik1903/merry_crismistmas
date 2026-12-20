@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export flat vector frames to Unity's existing 2D sprite pipeline."""
 from copy import deepcopy
-from math import cos, pi, sin
+from math import hypot, pi, sin
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -12,42 +12,93 @@ ART = HERE.parents[1] / 'Assets' / 'Art'
 ET.register_namespace('', 'http://www.w3.org/2000/svg')
 SOURCE = ET.parse(HERE / 'santa-sleigh.svg').getroot()
 
+# Coordinates are hand-keyed relative to the shoulder/hip, in a left-facing view.
+# The six principal poses are reach, catch, push, fold, recover and reach again.
+FRONT = (
+    ((-13,20),(-27,44)), ((-5,24),(-9,52)), ((8,24),(16,51)),
+    ((15,17),(33,31)), ((2,21),(20,25)), ((-13,18),(-20,39)),
+)
+HIND = (
+    ((-18,15),(-5,31),(-19,48)), ((-9,17),(9,31),(7,51)),
+    ((5,14),(24,28),(37,44)), ((10,11),(29,23),(46,33)),
+    ((-8,17),(10,30),(-1,42)), ((-23,12),(-14,29),(-34,38)),
+)
+NS = '{http://www.w3.org/2000/svg}'
+FLIGHT_FRAMES = 8
+
+def track(keys, t):
+    position = (t % 1) * len(keys)
+    i = int(position)
+    u = position - i
+    return [(x+(nx-x)*u, y+(ny-y)*u)
+            for (x,y),(nx,ny) in zip(keys[i],keys[(i+1)%len(keys)])]
+
+def outline(centers, widths):
+    left, right = [], []
+    for i, ((x,y), w) in enumerate(zip(centers,widths)):
+        x0,y0 = centers[max(i-1,0)]
+        x1,y1 = centers[min(i+1,len(centers)-1)]
+        d = max(hypot(x1-x0,y1-y0),1)
+        nx,ny = (y0-y1)/d, (x1-x0)/d
+        left.append((x+nx*w,y+ny*w))
+        right.append((x-nx*w,y-ny*w))
+    return left, right[::-1]
+
+def polygon(points):
+    return ' '.join(f'{x:.2f},{y:.2f}' for x,y in points)
+
+def draw_leg(group, hip, pose, near, hind):
+    hx,hy = hip
+    centers = [(hx,hy)] + [(hx+x,hy+y) for x,y in pose]
+    lx,ly = centers[-1]
+    px,py = centers[-2]
+    d = max(hypot(lx-px,ly-py),1)
+    # A small sloped hoof, not a horizontal end cap or rounded paw.
+    swing = (lx-px)/d
+    edge_a, edge_b = outline(centers,
+        ([11,8,4.1,3.5] if hind else [8,5.3,3.4]) if near else
+        ([9,6.6,3.8,3.0] if hind else [7,4.6,3.0]))
+    fur = '#b97a51' if near else '#936044'
+    ink = '#392832' if near else '#513735'
+    ET.SubElement(group,NS+'polygon',points=polygon(edge_a+edge_b),fill=fur,stroke='none')
+    # Keep the root open: no dark seam across the attachment to the body.
+    for edge in (edge_a,edge_b):
+        ET.SubElement(group,NS+'polyline',points=polygon(edge),fill='none',stroke=ink,**{'stroke-width':'2.8'})
+    toe = -2.7 + 2.8*swing
+    hoof=[(lx-4,ly-3),(lx+4,ly-2),(lx+4+toe,ly+5),(lx-5+toe,ly+5)]
+    ET.SubElement(group,NS+'polygon',points=polygon(hoof),fill='#402c30' if near else '#523c37',
+                  stroke=ink,**{'stroke-width':'2.2'})
+    if near:
+        ET.SubElement(group,NS+'path',d=f'M{lx-3+toe:.2f},{ly+3:.2f}l3 .2',stroke='#895748',
+                      **{'stroke-width':'1.5'})
+
+def animate_deer(g,state,level):
+    for key, base, offset in [('reindeerFront','translate(40 64) scale(1.33 1.12)',0),
+                              ('reindeerRear','translate(335 82) scale(1.23 1.08)',.15)]:
+        deer = deepcopy(g['deer'])
+        deer.attrib.pop('id', None)
+        phase = (level+offset) if state == 'fly' else (.68+offset if state == 'shock' else .10+offset)
+        for legs in list(deer.iter()):
+            leg_id = legs.attrib.pop('id', None)
+            if leg_id not in ('farLegs','nearLegs'):
+                continue
+            near = leg_id == 'nearLegs'
+            legs[:] = []
+            stride = phase+(0 if near else .22)
+            draw_leg(legs,(179,210) if near else (163,207),track(HIND,stride+.13),near,True)
+            draw_leg(legs,(105,212) if near else (94,208),track(FRONT,stride),near,False)
+        container = g[key]
+        container[:] = [deer]
+        bob = sin(2*pi*phase) if state == 'fly' else 0
+        container.set('transform',f'{base} translate(0 {bob*3:.2f}) rotate({bob*2:.2f} 120 195)')
+
 def pose(state, level):
     root = deepcopy(SOURCE)
     g = {element.get('id'): element for element in root.iter() if element.get('id')}
     a = sin(level * pi / 2)
+    animate_deer(g,state,level)
     if state == 'fly':
-        angle = 2 * pi * level
-        # Both pairs articulate at the knees, with offset strides for the two deer.
-        ns = '{http://www.w3.org/2000/svg}'
-        for key, base, phase in [('reindeerFront', 'translate(40 64) scale(1.33 1.12)', angle),
-                                 ('reindeerRear', 'translate(335 82) scale(1.23 1.08)', angle + .8)]:
-            deer = deepcopy(g['deer'])
-            deer.attrib.pop('id', None)
-            for legs in list(deer.iter()):
-                leg_id = legs.attrib.pop('id', None)
-                if leg_id not in ('farLegs', 'nearLegs'):
-                    continue
-                is_near = leg_id == 'nearLegs'
-                legs[:] = []
-                fur = '#bc7649' if is_near else '#885238'
-                for hip, delay, hind in [((102,216),0,False),((176,219),2.15,True)]:
-                    phase_limb = phase + delay + (0 if is_near else 1.25)
-                    reach = sin(phase_limb)
-                    tuck = (1+cos(phase_limb))/2
-                    hx,hy=hip
-                    kx=hx + (11 if hind else -9) + 13*reach
-                    ky=hy+22+5*(1-tuck)
-                    fx=hx + (24 if hind else -18) + 29*reach
-                    fy=hy+54-26*tuck
-                    limb=f'M{hx} {hy} Q{kx:.2f} {ky:.2f} {fx:.2f} {fy:.2f}'
-                    ET.SubElement(legs,ns+'path',d=limb,fill='none',stroke='#302431',**{'stroke-width':'16'})
-                    ET.SubElement(legs,ns+'path',d=limb,fill='none',stroke=fur,**{'stroke-width':'10'})
-                    ET.SubElement(legs,ns+'path',d=f'M{fx-4:.2f} {fy-1:.2f}h9',fill='none',stroke='#3b2932',**{'stroke-width':'10'})
-            container=g[key]
-            container[:] = [deer]
-            bob=sin(phase)
-            container.set('transform',f'{base} translate(0 {bob*4:.2f}) rotate({bob*3:.2f} 120 195)')
+        angle = 2*pi*level
         g['head'].set('transform', f'rotate({-2*sin(angle):.2f} 758 214)')
         g['sack'].set('transform', f'rotate({3*sin(angle):.2f} 877 269)')
         g['arm'].set('transform', f'rotate({-4*sin(angle):.2f} 701 241)')
@@ -65,7 +116,7 @@ def pose(state, level):
         g['mouth'].set('d','M734 180c-8 0-8 14 0 14s8-14 0-14z')
     return root
 
-frames = [('fly', f'sa{i+1}', i/6, 1283, 541) for i in range(6)]
+frames = [('fly', f'sa{i+1}', i/FLIGHT_FRAMES, 1283, 541) for i in range(FLIGHT_FRAMES)]
 frames += [('shock', f'shock{i+1 if i else ""}', i/4, 1299, 626) for i in range(5)]
 frames += [('drop', f'SantaGiftDrop{i+1}', i/4, 1283, 541) for i in range(5)]
 with TemporaryDirectory() as tmp:
