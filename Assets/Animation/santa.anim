@@ -22,24 +22,18 @@ AnimationClip:
     curve:
     - time: 0
       value: {fileID: 21300000, guid: f2f4b012538444aedba525a5cef4dfce, type: 3}
-    - time: 0.06666667
+    - time: 0.08333333
       value: {fileID: 21300000, guid: d7c51f0db19a1457881abe085efbb2d0, type: 3}
-    - time: 0.15
+    - time: 0.16666667
       value: {fileID: 21300000, guid: be4ee816da452462da8f1bd03406ac90, type: 3}
-    - time: 0.21666667
+    - time: 0.25
       value: {fileID: 21300000, guid: 8e136dec64c6645a081d222639f0d782, type: 3}
-    - time: 0.3
+    - time: 0.33333334
       value: {fileID: 21300000, guid: 6571c11b46a5d4a549ad95f3133e259f, type: 3}
-    - time: 0.36666667
+    - time: 0.41666667
       value: {fileID: 21300000, guid: da68a102bbbe641c58870325c57c64f7, type: 3}
-    - time: 0.45
-      value: {fileID: 21300000, guid: 6571c11b46a5d4a549ad95f3133e259f, type: 3}
-    - time: 0.51666665
-      value: {fileID: 21300000, guid: 8e136dec64c6645a081d222639f0d782, type: 3}
-    - time: 0.6
-      value: {fileID: 21300000, guid: be4ee816da452462da8f1bd03406ac90, type: 3}
-    - time: 0.6666667
-      value: {fileID: 21300000, guid: d7c51f0db19a1457881abe085efbb2d0, type: 3}
+    - time: 0.5
+      value: {fileID: 21300000, guid: f2f4b012538444aedba525a5cef4dfce, type: 3}
     attribute: m_Sprite
     path: 
     classID: 212
@@ -68,16 +62,13 @@ AnimationClip:
     - {fileID: 21300000, guid: 8e136dec64c6645a081d222639f0d782, type: 3}
     - {fileID: 21300000, guid: 6571c11b46a5d4a549ad95f3133e259f, type: 3}
     - {fileID: 21300000, guid: da68a102bbbe641c58870325c57c64f7, type: 3}
-    - {fileID: 21300000, guid: 6571c11b46a5d4a549ad95f3133e259f, type: 3}
-    - {fileID: 21300000, guid: 8e136dec64c6645a081d222639f0d782, type: 3}
-    - {fileID: 21300000, guid: be4ee816da452462da8f1bd03406ac90, type: 3}
-    - {fileID: 21300000, guid: d7c51f0db19a1457881abe085efbb2d0, type: 3}
+    - {fileID: 21300000, guid: f2f4b012538444aedba525a5cef4dfce, type: 3}
   m_AnimationClipSettings:
     serializedVersion: 2
     m_AdditiveReferencePoseClip: {fileID: 0}
     m_AdditiveReferencePoseTime: 0
     m_StartTime: 0
-    m_StopTime: 0.68333334
+    m_StopTime: 0.51666667
     m_OrientationOffsetY: 0
     m_Level: 0
     m_CycleOffset: 0

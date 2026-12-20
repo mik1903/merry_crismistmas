@@ -29,16 +29,25 @@ public class SantaController : MonoBehaviour
 
     [Header("Animation Settings")]
     public Animator santaAnimator;
+    private static readonly int DropAnimation = Animator.StringToHash("Base Layer.SantaGiftDrop");
     public string shockTriggerName = "Shock";
     public float shockLimitDuration = 1f; // How long to wait before Game Over screen
     private bool isHandlingGameOver = false;
     private float baseVerticalSpeed;
 
-    private bool wasPausedLastFrame = false;
-    private int skipFrames = 0;
+    private Rigidbody2D flightBody;
+    private float verticalInput;
+    private bool dropRequested;
+    private readonly List<RaycastResult> pointerHits = new List<RaycastResult>();
+
+    private bool FlightPaused =>
+        Time.timeScale <= 0f ||
+        (GameManager.Instance != null && (GameManager.Instance.IsPaused || GameManager.Instance.IsGameOver));
+
 
     void Start()
     {
+        flightBody = GetComponent<Rigidbody2D>();
         baseVerticalSpeed = verticalSpeed;
         originalMoveSpeed = moveSpeed;
 
@@ -95,30 +104,19 @@ public class SantaController : MonoBehaviour
 
     void Update()
     {
-        // Check if game is paused or over
-        bool isPaused = GameManager.Instance != null && (GameManager.Instance.IsPaused || GameManager.Instance.IsGameOver);
-        
-        if (isPaused)
+        if (FlightPaused)
         {
-            wasPausedLastFrame = true;
+            verticalInput = 0f;
+            dropRequested = false;
             return;
         }
 
-        // If we just unpaused, start the frame suppression
-        if (wasPausedLastFrame)
-        {
-            skipFrames = 3; // Ignore input and movement for 3 frames to clear the "Resume" click
-            wasPausedLastFrame = false;
-        }
+        float touchSteer = joystick != null ? joystick.Vertical : 0f;
+        verticalInput = isHandlingGameOver ? 0f :
+            (Mathf.Abs(touchSteer) > 0.1f ? touchSteer : Input.GetAxisRaw("Vertical"));
+        if (Mathf.Abs(verticalInput) <= 0.1f)
+            verticalInput = 0f;
 
-        // Countdown suppression frames
-        if (skipFrames > 0)
-        {
-            skipFrames--;
-            return;
-        }
-
-        // Periodically sync audio volumes with current settings
         audioSyncTimer += Time.deltaTime;
         if (audioSyncTimer >= AUDIO_SYNC_INTERVAL)
         {
@@ -126,71 +124,58 @@ public class SantaController : MonoBehaviour
             audioSyncTimer = 0f;
         }
 
-        // Continuous Movement to the Right
-        transform.Translate(Vector2.right * moveSpeed * Time.deltaTime);
+        if (isHandlingGameOver ||
+            (TutorialManager.Instance != null && TutorialManager.Instance.BlocksGameplayInput))
+            return;
 
-        // Vertical Movement (Joystick) - Only if not crashed
-        float vInput = 0f;
-        if (!isHandlingGameOver)
+        // Unity can emulate mouse clicks with touches; handle physical input only once.
+        if (Input.touchCount > 0)
         {
-            if (joystick != null)
+            foreach (Touch touch in Input.touches)
             {
-                vInput = joystick.Vertical;
-            }
-            else
-            {
-                // Fallback to keyboard for testing
-                vInput = Input.GetAxis("Vertical");
+                if (touch.phase == TouchPhase.Began && IsDropPointer(touch.position, touch.fingerId))
+                {
+                    dropRequested = true;
+                    break;
+                }
             }
         }
+        else if (Input.GetMouseButtonDown(0) && IsDropPointer(Input.mousePosition, -1))
+            dropRequested = true;
 
-        if (Mathf.Abs(vInput) > 0.1f)
+        if (Input.GetKeyDown(KeyCode.Space))
+            dropRequested = true;
+    }
+
+    void FixedUpdate()
+    {
+        if (FlightPaused) return;
+
+        // Physics owns the flight step. Tilting never steers the forward axis.
+        float steer = isHandlingGameOver ? 0f : verticalInput;
+        Vector2 velocity = new Vector2(moveSpeed, steer * verticalSpeed);
+        float currentAngle = flightBody != null ? flightBody.rotation : transform.eulerAngles.z;
+        float angle = Mathf.LerpAngle(currentAngle, steer * 30f, 1f - Mathf.Exp(-5f * Time.fixedDeltaTime));
+
+        if (flightBody != null)
         {
-            transform.Translate(Vector2.up * vInput * verticalSpeed * Time.deltaTime, Space.World);
+            flightBody.velocity = velocity;
+            flightBody.MoveRotation(angle);
+        }
+        else
+        {
+            transform.position += (Vector3)(velocity * Time.fixedDeltaTime);
+            transform.rotation = Quaternion.Euler(0f, 0f, angle);
         }
 
-        // Plane-like Rotation Logic
-        float targetAngle = vInput * 30f; // Max tilt 30 degrees
-        Quaternion targetRotation = Quaternion.Euler(0, 0, targetAngle);
-        transform.rotation = Quaternion.Lerp(transform.rotation, targetRotation, Time.deltaTime * 5f);
-
-        // Check Bounds (Game Over if off-screen top/bottom)
         CheckBounds();
 
-        // Check for Mouse Click (Left Click)
-        if (!isHandlingGameOver)
+        if (dropRequested)
         {
-            if (Input.GetMouseButtonDown(0))
-            {
-                // For mouse, ensure click is on the right half of the screen
-                if (Input.mousePosition.x > Screen.width / 2 && !IsPointerOverButton() && Mathf.Abs(vInput) < 0.2f)
-                {
-                    DropGift();
-                }
-            }
-            // Check for Space Key (Testing)
-            else if (Input.GetKeyDown(KeyCode.Space))
-            {
-                if (Mathf.Abs(vInput) < 0.2f)
-                {
-                    DropGift();
-                }
-            }
-            // Check for Touch Input
-            else if (Input.touchCount > 0)
-            {
-                foreach (Touch touch in Input.touches)
-                {
-                    if (touch.phase == TouchPhase.Began)
-                    {
-                        if (touch.position.x > Screen.width / 2 && !IsPointerOverButton() && Mathf.Abs(vInput) < 0.2f)
-                        {
-                            DropGift();
-                            break;
-                        }
-                    }
-                }
-            }
+            dropRequested = false;
+            if (!isHandlingGameOver && !FlightPaused &&
+                (TutorialManager.Instance == null || !TutorialManager.Instance.BlocksGameplayInput))
+                DropGift();
         }
     }
 
@@ -208,7 +193,7 @@ public class SantaController : MonoBehaviour
 
             if (isOffScreen)
             {
-                outOfBoundsTimer += Time.deltaTime;
+                outOfBoundsTimer += Time.fixedDeltaTime;
                 if (outOfBoundsTimer > maxOutOfBoundsTime)
                 {
                     Debug.Log($"[DIAGNOSTICS] Santa stayed out of viewport (Y: {viewportPos.y}) for > {maxOutOfBoundsTime}s! Game Over.");
@@ -298,39 +283,42 @@ public class SantaController : MonoBehaviour
         }
     }
 
-    private bool IsPointerOverButton()
+    private bool IsDropPointer(Vector2 position, int pointerId)
     {
-        if (EventSystem.current == null) return false;
+        if (position.x <= Screen.width * 0.5f) return false;
+        if (EventSystem.current == null) return true;
 
-        PointerEventData eventData = new PointerEventData(EventSystem.current);
-        eventData.position = Input.mousePosition;
-        if (Input.touchCount > 0) eventData.position = Input.GetTouch(0).position;
-
-        List<RaycastResult> results = new List<RaycastResult>();
-        EventSystem.current.RaycastAll(eventData, results);
-
-        foreach (RaycastResult result in results)
+        var eventData = new PointerEventData(EventSystem.current)
         {
-            // Check if the object we hit (or its parents) has a Button component
-            // Also ignore the Joystick area if needed, but usually Joystick handles its own events
-            if (result.gameObject.GetComponentInParent<Button>() != null || result.gameObject.GetComponentInParent<SimpleJoystick>() != null)
-            {
-                return true;
-            }
+            position = position,
+            pointerId = pointerId
+        };
+        pointerHits.Clear();
+        EventSystem.current.RaycastAll(eventData, pointerHits);
+        foreach (RaycastResult result in pointerHits)
+        {
+            if (result.gameObject.GetComponentInParent<Selectable>() != null ||
+                result.gameObject.GetComponentInParent<SimpleJoystick>() != null)
+                return false;
         }
-
-        return false;
+        return true;
     }
 
     void DropGift()
     {
         if (giftPrefab != null && dropPoint != null)
         {
+            if (santaAnimator != null && santaAnimator.HasState(0, DropAnimation))
+                santaAnimator.Play(DropAnimation, 0, 0f);
+
             GameObject gift = Instantiate(giftPrefab, dropPoint.position, Quaternion.identity);
             
             // Randomize size based on settings
-            float randomScale = Random.Range(minGiftScale, maxGiftScale);
+            float randomScale = Random.Range(Mathf.Min(minGiftScale, maxGiftScale),
+                                             Mathf.Max(minGiftScale, maxGiftScale));
             gift.transform.localScale = new Vector3(randomScale, randomScale, 1f);
+            if (gift.TryGetComponent(out Rigidbody2D giftBody))
+                giftBody.interpolation = RigidbodyInterpolation2D.Interpolate;
 
             // Play drop sound
             if (sfxSource != null && dropClip != null)
@@ -347,7 +335,16 @@ public class SantaController : MonoBehaviour
     public void ResetState()
     {
         isHandlingGameOver = false;
-        this.enabled = true; // Ensure Update loop runs
+        this.enabled = true;
+        verticalInput = 0f;
+        dropRequested = false;
+        outOfBoundsTimer = 0f;
+        if (flightBody != null)
+        {
+            flightBody.velocity = Vector2.zero;
+            flightBody.angularVelocity = 0f;
+            flightBody.rotation = 0f;
+        }
         
         // Reset rotation if stuck in shock
         transform.rotation = Quaternion.identity;
@@ -355,7 +352,11 @@ public class SantaController : MonoBehaviour
         // Sync audio volumes with current settings
         SyncAudioVolumes();
         
-        // Optionally reset Animator to Idle loop if needed
+        if (santaAnimator != null)
+        {
+            santaAnimator.ResetTrigger(shockTriggerName);
+            santaAnimator.Play("Base Layer.santa", 0, 0f);
+        }
         // Reset audio if it was stopped
         if (loopSource != null && loopClip != null)
         {

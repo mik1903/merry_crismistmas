@@ -78,7 +78,7 @@ public class GameManager : MonoBehaviour
         }
 
         // Trigger Tutorial only if not completed yet
-        if (PlayerPrefs.GetInt("TutorialComplete", 0) == 0)
+        if (PlayerPrefs.GetInt(TutorialManager.CompletionKey, 0) == 0)
         {
             if (tutorialManager != null)
             {
@@ -369,7 +369,7 @@ public class GameManager : MonoBehaviour
 
     public void TogglePause()
     {
-        if (isGameOver) return;
+        if (isGameOver || (tutorialManager != null && tutorialManager.IsShowing)) return;
 
         PlayClickSound();
         isPaused = !isPaused;
